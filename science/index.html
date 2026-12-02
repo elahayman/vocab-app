@@ -32,6 +32,12 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
 .top { display:flex; justify-content:space-between; align-items:center; gap:10px; color:var(--soft); font-weight:600; }
 .x { font-size:1.4rem; padding:4px 8px; }
 .tag { display:inline-block; background:#dbe6f8; color:var(--blue); border-radius:99px; padding:3px 10px; font-size:.85rem; font-weight:600; margin:12px 0 8px; }
+.psg { background:#fffdf5; border:2px solid #f3e3b5; border-radius:14px; padding:12px 14px; margin:0 0 12px; font-size:1rem; line-height:1.65; }
+.psg p { margin:0 0 8px; }
+.psg table { border-collapse:collapse; width:100%; margin:8px 0 4px; background:#fff; font-size:.95rem; }
+.psg td, .psg th { border:1.5px solid #e2cf96; padding:6px 8px; text-align:center; }
+.psg th { background:#fdf1cc; }
+.psg .flow { font-weight:600; color:var(--blue); }
 .q { font-size:1.3rem; font-weight:800; line-height:1.45; margin:0 0 14px; }
 .opt { display:block; width:100%; text-align:right; background:#fff; border:2px solid var(--edge); border-radius:14px; padding:14px; margin-bottom:9px; font-size:1.05rem; line-height:1.4; }
 .opt.ok { border-color:var(--green); background:#e8f8ee; }
@@ -71,6 +77,7 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
 <script src="civics.js"></script>
 <script src="questions.js"></script>
 <script src="energy.js"></script>
+<script src="hebrew.js"></script>
 <script>
 (function () {
   const app = document.getElementById('app');
@@ -85,7 +92,7 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
   // Wording that changes with the kid: [boy, girl].
   const g = (m, f) => (KIDS[kid].fem ? f : m);
   let ROUND = 15;
-  let cur, KEY, Q, TOPICS, S;
+  let cur, KEY, Q, TOPICS, S, ORDER_LABEL;
   function setKid(k) {
     kid = k;
     try { localStorage.setItem('quiz-kid', kid); } catch (e) {}
@@ -98,9 +105,10 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
     cur = SUBJ[name] ? name : 'civics';
     const sub = SUBJ[cur];
     ROUND = sub.round || 15;
+    ORDER_LABEL = sub.orderLabel || 'תרגול סידור השלבים';
     KEY = sub.key + '-quiz-v1';
     TOPICS = sub.topics;
-    Q = sub.questions.map((q, i) => ({ id: i, topic: q[0], text: q[1], right: q[2], wrong: q[3], why: q[4], order: Array.isArray(q[2]) }));
+    Q = sub.questions.map((q, i) => ({ id: i, topic: q[0], text: q[1], right: q[2], wrong: q[3], why: q[4], passage: q[5], order: Array.isArray(q[2]) }));
     S = { last: {}, stars: 0 }; // id -> true (last answer right) / false (last answer wrong)
     try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
     try { localStorage.setItem('quiz-subject-' + kidOf(cur), cur); } catch (e) {}
@@ -133,7 +141,7 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
     if (nx) h += '<p class="sub" style="margin:-6px 0 14px;font-size:.9rem">עוד ' + (nx[0] - st) + ' ⭐ ל' + nx[1] + ' ' + nx[2] + '</p>';
     h += '<button class="big" data-go="mix">▶ סבב של ' + ROUND + ' שאלות מכל הנושאים</button>';
     h += '<button class="big alt" data-go="miss"' + (miss ? '' : ' disabled') + '>🔁 תרגול הטעויות שלי (' + miss + ')</button>';
-    if (Q.some((q) => q.order)) h += '<button class="big alt" data-go="order" style="background:var(--green);box-shadow:0 4px 0 #15803d">🔢 תרגול סידור השלבים</button>';
+    if (Q.some((q) => q.order)) h += '<button class="big alt" data-go="order" style="background:var(--green);box-shadow:0 4px 0 #15803d">🔢 ' + ORDER_LABEL + '</button>';
     h += '<button class="big ghost" data-go="new">✨ שאלות שעוד לא ענית עליהן נכון</button>';
     h += '<p class="sub" style="margin:16px 0 8px">או לפי נושא:</p><div class="topics">';
     for (const t in TOPICS) {
@@ -147,7 +155,7 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
       const g = b.dataset.go;
       if (g === 'mix') start('סבב מעורב', pickMix());
       if (g === 'miss') start('תרגול טעויות', shuffle(mistakes()));
-      if (g === 'order') start('סידור השלבים', shuffle(Q.filter((q) => q.order)));
+      if (g === 'order') start(ORDER_LABEL.replace('תרגול ', ''), shuffle(Q.filter((q) => q.order)));
       if (g === 'all') start('כל השאלות', shuffle(Q));
       if (g === 'new') { const fresh = Q.filter((q) => S.last[q.id] !== true); start('שאלות חדשות', shuffle(fresh.length ? fresh : Q).slice(0, ROUND)); }
     });
@@ -200,7 +208,20 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
     let h = '<div class="top"><button class="x" data-home aria-label="יציאה">✕</button><span>' + (run.i + 1) + ' / ' + run.items.length + '</span>' +
       '<span class="streak">' + (run.streak >= 2 ? '🔥 ' + run.streak : '') + '</span></div>';
     h += '<div class="bar"><i style="width:' + (100 * run.i / run.items.length) + '%"></i></div>';
-    return h + '<span class="tag">' + TOPICS[q.topic] + '</span><p class="q">' + esc(q.text) + '</p>';
+    return h + '<span class="tag">' + TOPICS[q.topic] + '</span>' + passage(q.passage) + '<p class="q">' + esc(q.text) + '</p>';
+  }
+
+  // A short text shown above the question. Lines with "|" become a table (first line = header row).
+  function passage(p) {
+    if (!p) return '';
+    let h = '', rows = [];
+    const flush = () => { if (rows.length) h += '<table>' + rows.map((r, i) => '<tr>' + r.map((c) => (i ? '<td>' : '<th>') + esc(c.trim()) + (i ? '</td>' : '</th>')).join('') + '</tr>').join('') + '</table>'; rows = []; };
+    p.split('\n').forEach((line) => {
+      if (line.includes('|')) rows.push(line.split('|'));
+      else { flush(); h += '<p' + (line.includes('←') ? ' class="flow"' : '') + '>' + esc(line) + '</p>'; }
+    });
+    flush();
+    return '<div class="psg">' + h + '</div>';
   }
 
   // Ordering question: tap the steps in the right order. A wrong tap shakes; any wrong tap counts as a mistake.
