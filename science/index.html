@@ -34,6 +34,18 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
 .tag { display:inline-block; background:#dbe6f8; color:var(--blue); border-radius:99px; padding:3px 10px; font-size:.85rem; font-weight:600; margin:12px 0 8px; }
 .q { font-size:1.3rem; font-weight:800; line-height:1.45; margin:0 0 14px; }
 .opt { display:block; width:100%; text-align:right; background:#fff; border:2px solid var(--edge); border-radius:14px; padding:14px; margin-bottom:9px; font-size:1.05rem; line-height:1.4; }
+/* Stacked fractions for Lily's math quiz only (renderMathHtml). */
+.math { direction:ltr; unicode-bidi:isolate; }
+.mixed { display:inline-flex; align-items:center; gap:.18em; direction:ltr; unicode-bidi:isolate; vertical-align:middle; white-space:nowrap; }
+.mixed .whole { font-weight:800; line-height:1; }
+.frac { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; vertical-align:middle; line-height:1; font-size:.9em; margin:0 .1em; padding:.06em 0; white-space:nowrap; }
+.frac .n { display:block; padding:0 .2em .1em; border-bottom:1.7px solid currentColor; min-width:.95em; text-align:center; font-weight:800; }
+.frac .d { display:block; padding:.1em .2em 0; min-width:.95em; text-align:center; font-weight:800; }
+body.math .q { line-height:1.75; }
+body.math .opt { display:flex; align-items:center; justify-content:flex-start; min-height:58px; padding:16px 14px; line-height:1.25; }
+body.math .fb { line-height:1.75; }
+body.math .fb .expl { display:block; margin-top:6px; }
+body.math .tag .frac, body.math .topic .frac { font-size:.85em; }
 .opt.ok { border-color:var(--green); background:#e8f8ee; }
 .opt.bad { border-color:var(--red); background:#fdecec; }
 .opt.dim { opacity:.55; }
@@ -105,7 +117,8 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
     ROUND = sub.round || 15;
     KEY = sub.key + '-quiz-v1';
     TOPICS = sub.topics;
-    Q = sub.questions.map((q, i) => ({ id: i, topic: q[0], text: q[1], right: q[2], wrong: q[3], why: q[4], order: Array.isArray(q[2]) }));
+    Q = sub.questions.map((q, i) => ({ id: i, topic: q[0], text: q[1], right: q[2], wrong: q[3], why: q[4], wrongWhy: q[5] || '', order: Array.isArray(q[2]) }));
+    document.body.classList.toggle('math', cur === 'lilyMath');
     S = { last: {}, stars: 0 }; // id -> true (last answer right) / false (last answer wrong)
     try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
     try { localStorage.setItem('quiz-subject-' + kidOf(cur), cur); } catch (e) {}
@@ -117,6 +130,23 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const isMath = () => cur === 'lilyMath';
+  const stackFrac = (n, d) => '<span class="frac"><span class="n">' + n + '</span><span class="d">' + d + '</span></span>';
+  // Turn slash fractions into stacked numerator/bar/denominator. Mixed numbers keep the whole part on the left.
+  function formatFractions(s) {
+    s = s.replace(/(^|[^\d.])(\d+)[ \u00a0\u2060]+(\d+)\/(\d+)/g, (_, pre, w, n, d) =>
+      pre + '<span class="mixed" dir="ltr"><span class="whole">' + w + '</span>' + stackFrac(n, d) + '</span>');
+    return s.replace(/(\d+(?:\.\d+)?|□)\/(\d+)/g, (_, n, d) => stackFrac(n, d));
+  }
+  // HTML-escape first, then format fractions. Used only for math quiz surfaces.
+  function renderMathHtml(text) {
+    let s = esc(text);
+    s = s.replace(/\u2066([\s\S]*?)\u2069/g, (_, inner) => '<span class="math" dir="ltr">' + formatFractions(inner) + '</span>');
+    s = formatFractions(s);
+    return s.replace(/\u2066|\u2069/g, '');
+  }
+  const show = (s) => isMath() ? renderMathHtml(s) : esc(s);
+  const showExpl = (s) => show(s).replace(/\n/g, '<br>');
   const mastered = (list) => list.filter((q) => S.last[q.id] === true).length;
   const mistakes = () => Q.filter((q) => S.last[q.id] === false);
   const PRAISE = () => ['מעולה!', 'נכון!', 'יפה מאוד!', 'בול!', g('אלוף!', 'אלופה!'), g('צודק!', 'צודקת!')];
@@ -144,7 +174,7 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
     for (const t in TOPICS) {
       const list = Q.filter((q) => q.topic === t);
       const done = mastered(list) === list.length;
-      h += '<button class="topic" data-topic="' + t + '">' + (done ? '🏅 ' : '') + TOPICS[t] + '<small><span class="num">' + mastered(list) + ' / ' + list.length + '</span> ✓</small></button>';
+      h += '<button class="topic" data-topic="' + t + '">' + (done ? '🏅 ' : '') + show(TOPICS[t]) + '<small><span class="num">' + mastered(list) + ' / ' + list.length + '</span> ✓</small></button>';
     }
     h += '</div><p class="center" style="margin-top:22px"><button class="sub" data-go="all" style="text-decoration:underline">כל ' + Q.length + ' השאלות ברצף</button></p>';
     app.innerHTML = h;
@@ -183,7 +213,7 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
     if (q.order) return askOrder(q);
     const opts = shuffle([q.right].concat(q.wrong));
     let h = header(q);
-    opts.forEach((o, k) => { h += '<button class="opt" data-k="' + k + '">' + esc(o) + '</button>'; });
+    opts.forEach((o, k) => { h += '<button class="opt" data-k="' + k + '">' + show(o) + '</button>'; });
     h += '<div id="after"></div>';
     app.innerHTML = h;
     window.scrollTo(0, 0);
@@ -197,7 +227,7 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
         const isRight = opts[+x.dataset.k] === q.right;
         x.classList.add(isRight ? 'ok' : (x === b ? 'bad' : 'dim'));
       });
-      after(q, ok, esc(q.right));
+      after(q, ok, show(q.right));
     });
   }
 
@@ -205,16 +235,16 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
     let h = '<div class="top"><button class="x" data-home aria-label="יציאה">✕</button><span class="num">' + (run.i + 1) + ' / ' + run.items.length + '</span>' +
       '<span class="streak">' + (run.streak >= 2 ? '🔥 ' + run.streak : '') + '</span></div>';
     h += '<div class="bar"><i style="width:' + (100 * run.i / run.items.length) + '%"></i></div>';
-    h += '<span class="tag">' + TOPICS[q.topic] + '</span>';
+    h += '<span class="tag">' + show(TOPICS[q.topic]) + '</span>';
     if (run.retrying) h += '<div><span class="retry">🔁 סיבוב על הטעויות</span></div>';
-    return h + '<p class="q">' + esc(q.text) + '</p>';
+    return h + '<p class="q">' + show(q.text) + '</p>';
   }
 
   // Ordering question: tap the steps in the right order. A wrong tap shakes; any wrong tap counts as a mistake.
   function askOrder(q) {
     const steps = q.right, opts = shuffle(steps.map((s, k) => k));
     let h = header(q) + '<p class="sub" style="margin-top:-6px">' + g('לחץ', 'לחצי') + ' על השלבים לפי הסדר, מהראשון לאחרון.</p>';
-    opts.forEach((k) => { h += '<button class="opt step" data-k="' + k + '">' + esc(steps[k]) + '</button>'; });
+    opts.forEach((k) => { h += '<button class="opt step" data-k="' + k + '">' + show(steps[k]) + '</button>'; });
     h += '<div id="after"></div>';
     app.innerHTML = h;
     window.scrollTo(0, 0);
@@ -224,11 +254,11 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
       if (run.answered || b.classList.contains('placed')) return;
       if (+b.dataset.k === nextIdx) {
         b.classList.remove('shake'); b.classList.add('placed');
-        b.innerHTML = '<span class="num">' + (nextIdx + 1) + '</span>' + esc(steps[nextIdx]);
+        b.innerHTML = '<span class="num">' + (nextIdx + 1) + '</span>' + show(steps[nextIdx]);
         nextIdx++;
         if (nextIdx === steps.length) {
           run.answered = true;
-          after(q, slips === 0, '<br>' + steps.map((s, i) => (i + 1) + '. ' + esc(s)).join('<br>'), slips);
+          after(q, slips === 0, '<br>' + steps.map((s, i) => (i + 1) + '. ' + show(s)).join('<br>'), slips);
         }
       } else {
         slips++;
@@ -249,7 +279,8 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
                  : '💡 לא נורא, התשובה הנכונה: ' + rightHtml);
       const last = run.i === run.items.length - 1;
       const nextLabel = !last ? 'הבא ←' : (run.wrongs.length ? 'לסיבוב על הטעויות 🔁' : 'לתוצאות 🏁');
-      document.getElementById('after').innerHTML = '<div class="fb pop ' + (ok ? 'ok' : 'bad') + '"><b>' + head + '</b>' + esc(q.why) + '</div>' +
+      const expl = (!ok && q.wrongWhy) ? q.wrongWhy : q.why;
+      document.getElementById('after').innerHTML = '<div class="fb pop ' + (ok ? 'ok' : 'bad') + '"><b>' + head + '</b><span class="expl">' + showExpl(expl) + '</span></div>' +
         '<button class="big" id="next">' + nextLabel + '</button>';
       const next = document.getElementById('next');
       next.onclick = () => { run.answered = false; run.i++; run.i < run.items.length ? ask() : end(); };
