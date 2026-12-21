@@ -79,7 +79,7 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
 (function () {
   const app = document.getElementById('app');
   const SUBJ = window.SUBJECTS;
-  const KIDS = { eli: { name: 'אלי', emoji: '👦', fem: false }, lily: { name: 'לילי', emoji: '👧', fem: true } };
+  const KIDS = { eli: { name: 'איליי', emoji: '👦', fem: false }, lily: { name: 'לילי', emoji: '👧', fem: true } };
   const kidOf = (k) => SUBJ[k].kid || 'eli';
   let kid = 'eli';
   try { kid = localStorage.getItem('quiz-kid') || 'eli'; } catch (e) {}
