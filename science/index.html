@@ -64,6 +64,7 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
 .burst { position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:5; }
 .burst span { position:absolute; top:-40px; font-size:1.8rem; animation:fall 1.6s ease-in forwards; }
 @keyframes fall { to { transform:translateY(110vh) rotate(360deg); opacity:.2; } }
+.retry { display:inline-block; background:#fff4e5; color:#b45309; border-radius:99px; padding:3px 10px; font-size:.85rem; font-weight:600; margin:8px 0 0; }
 </style>
 </head>
 <body>
@@ -121,7 +122,7 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
   const medal = (n) => MEDALS.filter((m) => n >= m[0]).pop();
   const nextMedal = (n) => MEDALS.find((m) => m[0] > n);
 
-  let run = null; // { title, items, i, right, wrongs, streak, answered }
+  let run = null; // { title, items, i, right, wrongs, streak, answered, pass, retrying, firstRight, firstTotal }
 
   function home() {
     const m = mastered(Q), miss = mistakes().length;
@@ -171,7 +172,7 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
 
   function start(title, items) {
     if (!items.length) return home();
-    run = { title, items, i: 0, right: 0, wrongs: [], streak: 0 };
+    run = { title, items, i: 0, right: 0, wrongs: [], streak: 0, pass: 1, retrying: false, firstRight: null, firstTotal: items.length };
     ask();
   }
 
@@ -202,7 +203,9 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
     let h = '<div class="top"><button class="x" data-home aria-label="יציאה">✕</button><span>' + (run.i + 1) + ' / ' + run.items.length + '</span>' +
       '<span class="streak">' + (run.streak >= 2 ? '🔥 ' + run.streak : '') + '</span></div>';
     h += '<div class="bar"><i style="width:' + (100 * run.i / run.items.length) + '%"></i></div>';
-    return h + '<span class="tag">' + TOPICS[q.topic] + '</span><p class="q">' + esc(q.text) + '</p>';
+    h += '<span class="tag">' + TOPICS[q.topic] + '</span>';
+    if (run.retrying) h += '<div><span class="retry">🔁 סיבוב על הטעויות</span></div>';
+    return h + '<p class="q">' + esc(q.text) + '</p>';
   }
 
   // Ordering question: tap the steps in the right order. A wrong tap shakes; any wrong tap counts as a mistake.
@@ -243,8 +246,9 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
         : (slips ? '💡 ' + 'סידרת' + ' בסוף, אבל עם ' + slips + (slips === 1 ? ' טעות' : ' טעויות') + '. נתרגל את זה שוב. הסדר הנכון:' + rightHtml
                  : '💡 לא נורא, התשובה הנכונה: ' + rightHtml);
       const last = run.i === run.items.length - 1;
+      const nextLabel = !last ? 'הבא ←' : (run.wrongs.length ? 'לסיבוב על הטעויות 🔁' : 'לתוצאות 🏁');
       document.getElementById('after').innerHTML = '<div class="fb pop ' + (ok ? 'ok' : 'bad') + '"><b>' + head + '</b>' + esc(q.why) + '</div>' +
-        '<button class="big" id="next">' + (last ? 'לתוצאות 🏁' : 'הבא ←') + '</button>';
+        '<button class="big" id="next">' + nextLabel + '</button>';
       const next = document.getElementById('next');
       next.onclick = () => { run.answered = false; run.i++; run.i < run.items.length ? ask() : end(); };
       next.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -264,20 +268,54 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
   }
 
   function end() {
-    const n = run.items.length, pct = Math.round(100 * run.right / n);
-    const emoji = pct === 100 ? '🏆' : pct >= 80 ? '🌟' : pct >= 60 ? '👍' : '💪';
-    const msg = pct === 100 ? 'מושלם! אין טעויות בכלל.' : pct >= 80 ? g('מצוין! אתה מוכן.', 'מצוין! את מוכנה.') : pct >= 60 ? 'יפה! עוד סבב קטן על הטעויות.' : g('כל טעות עכשיו היא נקודה שלא תאבד מחר. בוא נתרגל אותן.', 'כל טעות עכשיו היא נקודה שלא תאבדי מחר. בואי נתרגל אותן.');
-    let h = '<div class="card center pop"><div style="font-size:3rem">' + emoji + '</div><p class="score">' + run.right + ' / ' + n + '</p><p class="sub">' + msg + '</p><p class="streak">+' + run.right + ' ⭐ &nbsp; (סך הכול ' + (S.stars || 0) + ')</p></div>';
-    if (run.wrongs.length) {
-      h += '<button class="big alt" id="retry">🔁 שוב רק על הטעויות (' + run.wrongs.length + ')</button>';
-      h += '<div class="card"><b>מה כדאי לזכור:</b><ul class="list">' + run.wrongs.map((q) => '<li>' + esc(q.text) + '<br><b style="color:var(--green)">' + (q.order ? q.right.map(esc).join(' ← ') : esc(q.right)) + '</b></li>').join('') + '</ul></div>';
+    if (run.pass === 1) {
+      run.firstRight = run.right;
+      run.firstTotal = run.items.length;
     }
+    if (run.wrongs.length) return retryIntro();
+    finish();
+  }
+
+  // After a full pass with mistakes, show a short banner and then only those missed questions.
+  function retryIntro() {
+    const n = run.wrongs.length;
+    const line = n === 1 ? 'עוד סיבוב קצר על שאלה אחת שטעית בה' : 'עוד סיבוב קצר על ' + n + ' שאלות שטעית בהן';
+    let h = '<div class="card center pop"><div style="font-size:3rem">🔁</div><p class="q" style="margin:8px 0">' + line + '</p>';
+    h += '<p class="sub">' + g('לא נורא. בוא נחזור רק על מה שפספסת, עד שזה יישב.', 'לא נורא. בואי נחזור רק על מה שפספסת, עד שזה יישב.') + '</p></div>';
+    h += '<button class="big" id="go-retry">▶ ' + g('בוא נתקן', 'בואי נתקן') + '</button>';
+    h += '<button class="big ghost" data-home>לתפריט</button>';
+    app.innerHTML = h;
+    window.scrollTo(0, 0);
+    document.getElementById('go-retry').onclick = () => {
+      run.items = shuffle(run.wrongs);
+      run.i = 0;
+      run.right = 0;
+      run.wrongs = [];
+      run.streak = 0;
+      run.answered = false;
+      run.pass++;
+      run.retrying = true;
+      ask();
+    };
+    app.querySelector('[data-home]').onclick = home;
+  }
+
+  function finish() {
+    const n = run.firstTotal, right = run.firstRight, conquered = run.pass > 1;
+    const pct = Math.round(100 * right / n);
+    const emoji = conquered || pct === 100 ? '🏆' : pct >= 80 ? '🌟' : pct >= 60 ? '👍' : '💪';
+    const msg = conquered ? 'תיקנת את כל הטעויות!'
+      : pct === 100 ? 'מושלם! אין טעויות בכלל.'
+      : pct >= 80 ? g('מצוין! אתה מוכן.', 'מצוין! את מוכנה.')
+      : pct >= 60 ? 'יפה מאוד!'
+      : g('כל טעות עכשיו היא נקודה שלא תאבד מחר.', 'כל טעות עכשיו היא נקודה שלא תאבדי מחר.');
+    let h = '<div class="card center pop"><div style="font-size:3rem">' + emoji + '</div><p class="score">' + right + ' / ' + n + '</p><p class="sub">' + msg + '</p>';
+    if (conquered) h += '<p class="sub">בסבב הראשון ענית נכון על ' + right + ' מתוך ' + n + '. אחר כך חזרת על השאלות שטעית בהן עד שכולן היו נכונות.</p>';
+    h += '<p class="streak">סך הכול ' + (S.stars || 0) + ' ⭐</p></div>';
     h += '<button class="big" id="again">▶ סבב חדש</button><button class="big ghost" data-home>לתפריט</button>';
     app.innerHTML = h;
     window.scrollTo(0, 0);
-    if (pct >= 80) burst(pct === 100 ? ['🏆', '⭐', '🎉'] : ['⭐', '🎉']);
-    const wr = run.wrongs.slice();
-    const r = document.getElementById('retry'); if (r) r.onclick = () => start('תרגול טעויות', shuffle(wr));
+    if (conquered || pct >= 80) burst(conquered || pct === 100 ? ['🏆', '⭐', '🎉'] : ['⭐', '🎉']);
     document.getElementById('again').onclick = () => start('סבב מעורב', pickMix());
     app.querySelector('[data-home]').onclick = home;
   }
