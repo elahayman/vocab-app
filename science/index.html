@@ -41,7 +41,8 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
 .fb.ok { background:#e8f8ee; border:2px solid #a7e3bd; }
 .fb.bad { background:#fff4e5; border:2px solid #fbd38d; }
 .fb b { display:block; font-size:1.1rem; margin-bottom:4px; }
-.score { text-align:center; font-size:3rem; font-weight:800; margin:10px 0 0; }
+.score { text-align:center; font-size:3rem; font-weight:800; margin:10px 0 0; direction:ltr; unicode-bidi:isolate; }
+.num { direction:ltr; unicode-bidi:isolate; }
 .center { text-align:center; }
 .streak { color:var(--sun); font-weight:800; }
 .pop { animation:pop .35s ease; }
@@ -130,7 +131,7 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
     const mine = Object.keys(SUBJ).filter((k) => kidOf(k) === kid);
     if (mine.length > 1) h += '<div class="tabs">' + mine.map((k) => '<button class="tab' + (k === cur ? ' on' : '') + '" data-subj="' + k + '">' + SUBJ[k].emoji + ' ' + SUBJ[k].title + '</button>').join('') + '</div>';
     h += '<h1>' + SUBJ[cur].emoji + ' חזרה למבחן ב' + SUBJ[cur].title + '</h1><p class="sub">שאלות אמריקאיות. לוחצים, רואים אם ' + g('צדקת', 'צדקת') + ', וממשיכים. כל תשובה נכונה = ⭐</p>';
-    h += '<div class="card"><div class="top"><span>' + g('יודע כבר', 'יודעת כבר') + '</span><span>' + m + ' / ' + Q.length + '</span></div><div class="bar"><i style="width:' + (100 * m / Q.length) + '%"></i></div></div>';
+    h += '<div class="card"><div class="top"><span>' + g('יודע כבר', 'יודעת כבר') + '</span><span class="num">' + m + ' / ' + Q.length + '</span></div><div class="bar"><i style="width:' + (100 * m / Q.length) + '%"></i></div></div>';
     const st = S.stars || 0, md = medal(st), nx = nextMedal(st);
     h += '<div class="card stars"><span><span class="medal">' + md[1] + '</span> ' + md[2] + '</span><span class="n">⭐ ' + st + '</span></div>';
     if (nx) h += '<p class="sub" style="margin:-6px 0 14px;font-size:.9rem">עוד ' + (nx[0] - st) + ' ⭐ ל' + nx[1] + ' ' + nx[2] + '</p>';
@@ -142,7 +143,7 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
     for (const t in TOPICS) {
       const list = Q.filter((q) => q.topic === t);
       const done = mastered(list) === list.length;
-      h += '<button class="topic" data-topic="' + t + '">' + (done ? '🏅 ' : '') + TOPICS[t] + '<small>' + mastered(list) + ' / ' + list.length + ' ✓</small></button>';
+      h += '<button class="topic" data-topic="' + t + '">' + (done ? '🏅 ' : '') + TOPICS[t] + '<small><span class="num">' + mastered(list) + ' / ' + list.length + '</span> ✓</small></button>';
     }
     h += '</div><p class="center" style="margin-top:22px"><button class="sub" data-go="all" style="text-decoration:underline">כל ' + Q.length + ' השאלות ברצף</button></p>';
     app.innerHTML = h;
@@ -200,7 +201,7 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
   }
 
   function header(q) {
-    let h = '<div class="top"><button class="x" data-home aria-label="יציאה">✕</button><span>' + (run.i + 1) + ' / ' + run.items.length + '</span>' +
+    let h = '<div class="top"><button class="x" data-home aria-label="יציאה">✕</button><span class="num">' + (run.i + 1) + ' / ' + run.items.length + '</span>' +
       '<span class="streak">' + (run.streak >= 2 ? '🔥 ' + run.streak : '') + '</span></div>';
     h += '<div class="bar"><i style="width:' + (100 * run.i / run.items.length) + '%"></i></div>';
     h += '<span class="tag">' + TOPICS[q.topic] + '</span>';
