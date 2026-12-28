@@ -34,18 +34,22 @@ h1 { font-size:1.6rem; margin:8px 0 4px; }
 .tag { display:inline-block; background:#dbe6f8; color:var(--blue); border-radius:99px; padding:3px 10px; font-size:.85rem; font-weight:600; margin:12px 0 8px; }
 .q { font-size:1.3rem; font-weight:800; line-height:1.45; margin:0 0 14px; }
 .opt { display:block; width:100%; text-align:right; background:#fff; border:2px solid var(--edge); border-radius:14px; padding:14px; margin-bottom:9px; font-size:1.05rem; line-height:1.4; }
-/* Stacked fractions for Lily's math quiz only (renderMathHtml). */
+/* Stacked fractions for the math quizzes (renderMathHtml). */
 .math { direction:ltr; unicode-bidi:isolate; }
 .mixed { display:inline-flex; align-items:center; gap:.18em; direction:ltr; unicode-bidi:isolate; vertical-align:middle; white-space:nowrap; }
 .mixed .whole { font-weight:800; line-height:1; }
 .frac { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; vertical-align:middle; line-height:1; font-size:.9em; margin:0 .1em; padding:.06em 0; white-space:nowrap; }
 .frac .n { display:block; padding:0 .2em .1em; border-bottom:1.7px solid currentColor; min-width:.95em; text-align:center; font-weight:800; }
 .frac .d { display:block; padding:.1em .2em 0; min-width:.95em; text-align:center; font-weight:800; }
+.frac.alg { font-size:.82em; max-width:100%; }
+.frac.alg .n, .frac.alg .d { font-weight:700; padding-left:.28em; padding-right:.28em; }
 body.math .q { line-height:1.75; }
-body.math .opt { display:flex; align-items:center; justify-content:flex-start; min-height:58px; padding:16px 14px; line-height:1.25; }
+body.math .opt { display:flex; align-items:center; justify-content:flex-start; flex-wrap:wrap; min-height:58px; padding:16px 14px; line-height:1.25; }
 body.math .fb { line-height:1.75; }
 body.math .fb .expl { display:block; margin-top:6px; }
 body.math .tag .frac, body.math .topic .frac { font-size:.85em; }
+.diagram { margin:0 0 14px; background:var(--card); border:2px solid var(--edge); border-radius:14px; padding:8px; color:var(--ink); }
+.diagram svg { display:block; width:100%; height:auto; max-height:280px; }
 .opt.ok { border-color:var(--green); background:#e8f8ee; }
 .opt.bad { border-color:var(--red); background:#fdecec; }
 .opt.dim { opacity:.55; }
@@ -59,8 +63,8 @@ body.math .tag .frac, body.math .topic .frac { font-size:.85em; }
 .streak { color:var(--sun); font-weight:800; }
 .pop { animation:pop .35s ease; }
 @keyframes pop { 0%{transform:scale(.96)} 60%{transform:scale(1.03)} 100%{transform:scale(1)} }
-.tabs { display:flex; gap:8px; margin-bottom:6px; }
-.tab { flex:1; padding:10px; border-radius:12px; border:2px solid var(--edge); background:#fff; font-weight:600; }
+.tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:6px; }
+.tab { flex:1 1 28%; padding:10px 6px; border-radius:12px; border:2px solid var(--edge); background:#fff; font-weight:600; }
 .tab.on { background:var(--blue); color:#fff; border-color:var(--blue); }
 .list li { margin-bottom:8px; line-height:1.4; }
 .kids { display:flex; gap:6px; justify-content:flex-start; margin-bottom:10px; }
@@ -88,6 +92,7 @@ body.math .tag .frac, body.math .topic .frac { font-size:.85em; }
 <script src="binyanim.js"></script>
 <script src="digestive.js"></script>
 <script src="lily-math.js"></script>
+<script src="eliyy-math.js"></script>
 <script>
 (function () {
   const app = document.getElementById('app');
@@ -117,8 +122,8 @@ body.math .tag .frac, body.math .topic .frac { font-size:.85em; }
     ROUND = sub.round || 15;
     KEY = sub.key + '-quiz-v1';
     TOPICS = sub.topics;
-    Q = sub.questions.map((q, i) => ({ id: i, topic: q[0], text: q[1], right: q[2], wrong: q[3], why: q[4], wrongWhy: q[5] || '', order: Array.isArray(q[2]) }));
-    document.body.classList.toggle('math', cur === 'lilyMath');
+    Q = sub.questions.map((q, i) => ({ id: i, topic: q[0], text: q[1], right: q[2], wrong: q[3], why: q[4], wrongWhy: q[5] || '', svg: typeof q[6] === 'string' ? q[6] : '', order: Array.isArray(q[2]) }));
+    document.body.classList.toggle('math', cur === 'lilyMath' || cur === 'eliyyMath');
     S = { last: {}, stars: 0 }; // id -> true (last answer right) / false (last answer wrong)
     try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
     try { localStorage.setItem('quiz-subject-' + kidOf(cur), cur); } catch (e) {}
@@ -130,13 +135,79 @@ body.math .tag .frac, body.math .topic .frac { font-size:.85em; }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const isMath = () => cur === 'lilyMath';
-  const stackFrac = (n, d) => '<span class="frac"><span class="n">' + n + '</span><span class="d">' + d + '</span></span>';
+  const isMathKey = (k) => k === 'lilyMath' || k === 'eliyyMath';
+  const isMath = () => isMathKey(cur);
+  const stackFrac = (n, d, alg) => '<span class="frac' + (alg ? ' alg' : '') + '"><span class="n">' + n + '</span><span class="d">' + d + '</span></span>';
+  const FRAC_TOKEN = /[A-Za-z0-9²³√+\-−×·□]/;
+  function takeBalanced(s, i, open, close) {
+    if (s[i] !== open) return -1;
+    let d = 0;
+    for (let j = i; j < s.length; j++) {
+      if (s[j] === open) d++;
+      else if (s[j] === close) { d--; if (!d) return j + 1; }
+    }
+    return -1;
+  }
+  function takeMathAtomLeft(s, end) {
+    let j = end;
+    while (j > 0 && (s[j - 1] === ' ' || s[j - 1] === '\u00a0')) j--;
+    const stop = j;
+    let took = false;
+    while (j > 0) {
+      if (s[j - 1] === ')') {
+        const open = (() => { let d = 0; for (let k = j - 1; k >= 0; k--) { if (s[k] === ')') d++; else if (s[k] === '(') { d--; if (!d) return k; } } return -1; })();
+        if (open < 0) break;
+        j = open; took = true; continue;
+      }
+      let k = j;
+      while (k > 0 && FRAC_TOKEN.test(s[k - 1])) k--;
+      if (k === j) break;
+      j = k; took = true;
+    }
+    return took ? j : stop;
+  }
+  function takeMathAtomRight(s, start) {
+    let j = start;
+    while (j < s.length && (s[j] === ' ' || s[j] === '\u00a0')) j++;
+    if (s[j] === '(') {
+      const end = takeBalanced(s, j, '(', ')');
+      return end < 0 ? start : end;
+    }
+    let k = j;
+    while (k < s.length && FRAC_TOKEN.test(s[k])) k++;
+    return k > j ? k : start;
+  }
+  // Algebraic slash fractions such as (x+5)(x-1)/(x-1) become stacked vertical fractions.
+  function stackAlgebraicFractions(s) {
+    let out = '', i = 0;
+    while (i < s.length) {
+      const slash = s.indexOf('/', i);
+      if (slash < 0) { out += s.slice(i); break; }
+      const left = takeMathAtomLeft(s, slash);
+      const right = takeMathAtomRight(s, slash + 1);
+      const num = s.slice(left, slash).trim();
+      const den = s.slice(slash + 1, right).trim();
+      const algebraic = /[A-Za-z²³()]/.test(num + den);
+      if (left < slash && right > slash + 1 && num && den && algebraic) {
+        out += s.slice(i, left) + stackFrac(num, den, true);
+        i = right;
+      } else {
+        out += s.slice(i, slash + 1);
+        i = slash + 1;
+      }
+    }
+    return out;
+  }
   // Turn slash fractions into stacked numerator/bar/denominator. Mixed numbers keep the whole part on the left.
   function formatFractions(s) {
     s = s.replace(/(^|[^\d.])(\d+)[ \u00a0\u2060]+(\d+)\/(\d+)/g, (_, pre, w, n, d) =>
       pre + '<span class="mixed" dir="ltr"><span class="whole">' + w + '</span>' + stackFrac(n, d) + '</span>');
-    return s.replace(/(\d+(?:\.\d+)?|□)\/(\d+)/g, (_, n, d) => stackFrac(n, d));
+    s = s.replace(/(\d+(?:\.\d+)?|□)\/(\d+)/g, (_, n, d) => stackFrac(n, d));
+    return stackAlgebraicFractions(s);
+  }
+  function showSvg(svg) {
+    if (!svg || !/^<svg[\s>]/.test(svg) || /<script|on\w+\s*=|javascript:/i.test(svg)) return '';
+    return '<div class="diagram">' + svg + '</div>';
   }
   // HTML-escape first, then format fractions. Used only for math quiz surfaces.
   function renderMathHtml(text) {
@@ -237,7 +308,7 @@ body.math .tag .frac, body.math .topic .frac { font-size:.85em; }
     h += '<div class="bar"><i style="width:' + (100 * run.i / run.items.length) + '%"></i></div>';
     h += '<span class="tag">' + show(TOPICS[q.topic]) + '</span>';
     if (run.retrying) h += '<div><span class="retry">🔁 סיבוב על הטעויות</span></div>';
-    return h + '<p class="q">' + show(q.text) + '</p>';
+    return h + '<p class="q">' + show(q.text) + '</p>' + showSvg(q.svg);
   }
 
   // Ordering question: tap the steps in the right order. A wrong tap shakes; any wrong tap counts as a mistake.
